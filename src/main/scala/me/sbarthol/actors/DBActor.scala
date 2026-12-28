@@ -3,14 +3,14 @@ package me.sbarthol.actors
 import akka.actor.{Actor, ActorLogging}
 import me.sbarthol.actors.DBActor._
 import me.sbarthol.actors.ParserActor.{highlight, toKeywords}
-import me.sbarthol.utils.HBaseConnection
+import me.sbarthol.utils.IndexStore
 
 import java.net.URL
 import java.security.MessageDigest
 import scala.math.{ceil, max}
 import scala.util.{Failure, Success, Try}
 
-class DBActor(hbaseConn: HBaseConnection) extends Actor with ActorLogging {
+class DBActor(store: IndexStore) extends Actor with ActorLogging {
 
   private val maxLinksPerPage = 10
   private val maxItems = 99 * maxLinksPerPage
@@ -26,8 +26,7 @@ class DBActor(hbaseConn: HBaseConnection) extends Actor with ActorLogging {
         .map("%02x".format(_))
         .mkString
 
-      hbaseConn.putWebsite(link = link, text = text, title = title, hash = hash)
-      hbaseConn.putWords(hash = hash, words = words)
+      store.put(hash = hash, link = link, text = text, title = title, words = words)
       log.debug(s"Link $link put in database")
 
     case GetLinks(query: String, pageNumber) =>
@@ -40,7 +39,7 @@ class DBActor(hbaseConn: HBaseConnection) extends Actor with ActorLogging {
           val keywords = toKeywords(query).distinct
           val hashes = keywords match {
             case w if w.isEmpty => List.empty
-            case _              => hbaseConn.getHashes(keywords)
+            case _              => store.getHashes(keywords)
           }
 
           val trimmedHashes =
@@ -64,7 +63,7 @@ class DBActor(hbaseConn: HBaseConnection) extends Actor with ActorLogging {
           until = maxLinksPerPage * pageNumber
         )
         .map { case (hash, _) =>
-          val (title, text, link) = hbaseConn.getWebsite(hash = hash)
+          val (title, text, link) = store.getWebsite(hash = hash)
 
           Item(
             link = link.replace("file://", ""),

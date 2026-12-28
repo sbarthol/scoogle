@@ -6,7 +6,7 @@ class WebCrawlerConf(arguments: Seq[String]) extends ScallopConf(arguments) {
 
   banner("""This program is a web crawler that takes as input list of links as a
       |starting point. It then downloads the links and stores the contents
-      |as well as an inverted index in a HBase store.
+      |as well as an inverted index in an index file.
       |""".stripMargin)
 
   val maxConcurrentSockets = opt[Int](
@@ -19,22 +19,22 @@ class WebCrawlerConf(arguments: Seq[String]) extends ScallopConf(arguments) {
     argName = "max"
   )
 
-  val zooKeeperAddress = opt[String](
-    name = "zooKeeperAddress",
+  val indexPath = opt[String](
+    name = "indexPath",
     noshort = true,
-    descr = "The address of the ZooKeeper Quorum server. Defaults to 'localhost'.",
-    default = Some("localhost"),
+    descr = "The path of the search index file. Defaults to 'data/index.gz'.",
+    default = Some("data/index.gz"),
     validate = _.nonEmpty,
-    argName = "addr"
+    argName = "path"
   )
 
-  val zooKeeperPort = opt[Int](
-    name = "zooKeeperPort",
+  val maxPages = opt[Int](
+    name = "maxPages",
     noshort = true,
-    descr = "The port of the ZooKeeper Quorum server. Defaults to 2181.",
-    default = Some(2181),
-    validate = p => { p >= 0 && p <= (1 << 16) },
-    argName = "port"
+    descr = "The crawler stops after storing this many pages. Defaults to 1000.",
+    default = Some(1000),
+    validate = _ >= 1,
+    argName = "max"
   )
 
   val sourceFilepaths = trailArg[List[String]](

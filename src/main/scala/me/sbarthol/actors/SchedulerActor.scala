@@ -45,6 +45,9 @@ class SchedulerActor(
     case Error(link, error) =>
       context.parent ! MasterActor.Remove
       context.parent ! MasterActor.Error
+      // "Too many requests": the site is asking us to stop, so end the crawl.
+      if (Option(error.getMessage).exists(_.startsWith("429")))
+        context.parent ! MasterActor.RateLimited
       log.warning(s"Get request for link $link failed: ${error.toString}")
 
     case NewLinks(link, newLinks) =>
@@ -58,7 +61,7 @@ class SchedulerActor(
         sameHost(
           source,
           newLink
-        ) && parentDistanceToSource + 1 <= maxDepth && parentDistanceToSource + 1 < childDistanceToSource
+        ) && !isExcluded(newLink) && parentDistanceToSource + 1 <= maxDepth && parentDistanceToSource + 1 < childDistanceToSource
       })
 
       validNewLinks.foreach(newLink =>
@@ -71,6 +74,11 @@ class SchedulerActor(
       context.parent ! MasterActor.Put(links.size)
       getterActor ! GetterActor.Links(links)
   }
+
+  // Skips MediaWiki's dynamic and administrative pages, which robots.txt disallows.
+  private def isExcluded(link: String): Boolean =
+    link.contains("/w/") || link.contains("?") || link.contains("#") ||
+      "/wiki/[^/]*(:|%3A)".r.findFirstIn(link).isDefined
 
   private def sameHost(first: String, second: String): Boolean = {
 

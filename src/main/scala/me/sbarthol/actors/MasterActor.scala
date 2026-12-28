@@ -3,26 +3,22 @@ package me.sbarthol.actors
 import akka.actor.SupervisorStrategy.Stop
 import akka.actor.{Actor, ActorLogging, OneForOneStrategy, Props}
 import akka.routing.RoundRobinPool
-import me.sbarthol.actors.MasterActor.{Error, Increment, Put, Remove, Status}
+import me.sbarthol.actors.MasterActor.{Error, Increment, Put, RateLimited, Remove, Status}
 import me.sbarthol.source.Source
-import me.sbarthol.utils.{HBaseConnection, NettyClient}
+import me.sbarthol.utils.{IndexStore, NettyClient}
 
 class MasterActor(
     sources: List[Source],
-    zooKeeperAddress: String,
-    zooKeeperPort: Int,
+    indexPath: String,
+    maxPages: Int,
     maxConcurrentSockets: Int
 ) extends Actor
     with ActorLogging {
 
-  private val hbaseConn =
-    HBaseConnection.init(
-      zooKeeperAddress = zooKeeperAddress,
-      zooKeeperPort = zooKeeperPort
-    )
+  private val store = IndexStore.create(indexPath)
 
   sys.addShutdownHook {
-    hbaseConn.close()
+    store.close()
     log.debug("Database was shut down")
   }
 
@@ -34,7 +30,7 @@ class MasterActor(
   private val dbActorManager =
     context.actorOf(
       RoundRobinPool(10).props(
-        Props(new DBActor(hbaseConn))
+        Props(new DBActor(store))
       ),
       "DBActorManager"
     )
@@ -87,6 +83,8 @@ class MasterActor(
   private var downloading = 0
   private var completed = 0
   private var failed = 0
+  private var idleChecks = 0
+  private var stopping = false
 
   log.debug(s"Started web crawler for the following sources: $sources")
 
@@ -98,6 +96,11 @@ class MasterActor(
         completed = completed,
         failed = failed
       )
+      idleChecks = if (downloading == 0 && completed + failed > 0) idleChecks + 1 else 0
+      if (store.size >= maxPages || idleChecks >= 3) stop("finished")
+
+    case RateLimited =>
+      stop("the website is rate limiting us")
 
     case Put(n) =>
       downloading = downloading + n
@@ -111,10 +114,20 @@ class MasterActor(
     case Error =>
       failed = failed + 1
   }
+
+  private def stop(reason: String): Unit = {
+    if (!stopping) {
+      stopping = true
+      log.info(s"Stopping with ${store.size} pages stored: $reason")
+      // Exit from another thread, because the shutdown hook closes the index file.
+      new Thread(() => sys.exit(0)).start()
+    }
+  }
 }
 
 object MasterActor {
 
+  case object RateLimited
   case class Put(n: Int)
   case object Remove
   case object Error

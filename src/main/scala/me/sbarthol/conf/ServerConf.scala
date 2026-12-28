@@ -7,7 +7,7 @@ class ServerConf(arguments: Seq[String]) extends ScallopConf(arguments) {
   banner(
     """This program is a server that answers
       | hosts the static webpage and answers
-      | requests to the prefilled HBase store""".stripMargin
+      | requests using a prebuilt index file""".stripMargin
   )
 
   val serverInterface = opt[String](
@@ -28,22 +28,13 @@ class ServerConf(arguments: Seq[String]) extends ScallopConf(arguments) {
     argName = "serverPort"
   )
 
-  val zooKeeperAddress = opt[String](
-    name = "zooKeeperAddress",
+  val indexPath = opt[String](
+    name = "indexPath",
     noshort = true,
-    descr = "The address of the ZooKeeper Quorum server. Defaults to 'localhost'.",
-    default = Some("localhost"),
+    descr = "The path of the search index file. Defaults to 'data/index.gz'.",
+    default = Some("data/index.gz"),
     validate = _.nonEmpty,
-    argName = "addr"
-  )
-
-  val zooKeeperPort = opt[Int](
-    name = "zooKeeperPort",
-    noshort = true,
-    descr = "The port of the ZooKeeper Quorum server. Defaults to 2181.",
-    default = Some(2181),
-    validate = p => { p >= 0 && p <= (1 << 16) },
-    argName = "port"
+    argName = "path"
   )
 
   verify()

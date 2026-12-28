@@ -21,8 +21,8 @@ object WebCrawler {
       props = Props(
         new MasterActor(
           sources = sources,
-          zooKeeperAddress = conf.zooKeeperAddress(),
-          zooKeeperPort = conf.zooKeeperPort(),
+          indexPath = conf.indexPath(),
+          maxPages = conf.maxPages(),
           maxConcurrentSockets = conf.maxConcurrentSockets()
         )
       ),
